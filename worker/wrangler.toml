@@ -1,0 +1,12 @@
+# Cloudflare Worker 範本 — 未部署。部署前填 KV id，密鑰用 wrangler secret 設定。
+name = "school-choice-premium"
+main = "src/index.js"
+compatibility_date = "2026-12-23"
+
+[[kv_namespaces]]
+binding = "BUYERS"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+[vars]
+# BMC 進階產品連結（Ivan 定價建立後填，唔係密鑰）
+BMC_PRODUCT_URL = ""
