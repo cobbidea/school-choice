@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
+<!-- Google tag (gtag.js) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-ZVS457MGCP"></script>
+<script>
+window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag('js', new Date());
+gtag('config', 'G-ZVS457MGCP');
+</script>
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1700,6 +1708,12 @@ function renderAll(){
   });
 }
 
+/* ===== GA4 匿名互動事件（唔傳 Banding／性別／居住區／校名等個人資料） ===== */
+var profileTracked=store.ready();
+function gaTrack(name,params){
+  try{if(typeof window.gtag==="function") window.gtag("event",name,params||{});}catch(e){}
+}
+
 /* ===== Event Listeners (Delegated, M11 & L1) ===== */
 
 // Step 1: Band, Gender, Home
@@ -1707,6 +1721,7 @@ bandsEl.addEventListener("click",function(e){
   var btn=e.target.closest("[data-band]");
   if(!btn) return;
   store.setBand(btn.getAttribute("data-band"));
+  if(!profileTracked&&store.ready()){profileTracked=true;gaTrack("select_profile");}
   save();
   renderAll();
 });
@@ -1714,6 +1729,7 @@ document.getElementById("step1").addEventListener("click",function(e){
   var btn=e.target.closest("[data-gender]");
   if(!btn) return;
   store.setGender(btn.getAttribute("data-gender"));
+  if(!profileTracked&&store.ready()){profileTracked=true;gaTrack("select_profile");}
   save();
   renderAll();
 });
@@ -1882,8 +1898,10 @@ poolEl.addEventListener("click",function(e){
 s3El.addEventListener("click",function(e){
   var styBtn=e.target.closest("[data-style]");
   if(styBtn){
+    var stKey=styBtn.getAttribute("data-style");
     var prev=store.state.slots.slice();
-    store.arrange(styBtn.getAttribute("data-style"));
+    store.arrange(stKey);
+    gaTrack("switch_style",{style:stKey});
     save();
     prev.concat(store.state.slots).forEach(function(sid){if(sid) updateCardInPool(sid);});
     keepScroll(renderStep3);
@@ -2239,6 +2257,7 @@ function doExportPdf(){
         }
         jb.arrayBuffer().then(function(buf){
           var pdf=jpegToPdf(new Uint8Array(buf),cv.width,cv.height);
+          gaTrack("export_pdf");
           if(lastPdf&&lastPdf.url) URL.revokeObjectURL(lastPdf.url);
           lastPdf={blob:pdf,url:URL.createObjectURL(pdf),data:data};
           pdfOvBody.innerHTML='<img alt="升中選校組合一頁預覽" src="'+imgUrl+'">';
@@ -2313,8 +2332,9 @@ function closeShareGate(){
   if(shareReturnFocus&&shareReturnFocus.focus){try{shareReturnFocus.focus();}catch(e){}}
   shareReturnFocus=null;
 }
-function unlockAfterShare(kind){
+function unlockAfterShare(kind,method){
   if(!shareOvEl.classList.contains("open")) return;
+  gaTrack("share_tool",{source:"pdf_gate",method:method||kind});
   pdfPermit=true;
   var pending=sharePending;
   shareOvEl.classList.remove("open");
@@ -2338,19 +2358,19 @@ function copyShareLink(){
     try{
       shareLinkEl.focus();shareLinkEl.select();
       shareLinkEl.setSelectionRange(0,shareLinkEl.value.length);
-      if(document.execCommand&&document.execCommand("copy")){unlockAfterShare("copy");return;}
+      if(document.execCommand&&document.execCommand("copy")){unlockAfterShare("copy","copy");return;}
     }catch(e){}
     manualCopyHint();
   }
   if(navigator.clipboard&&navigator.clipboard.writeText){
-    navigator.clipboard.writeText(SHARE_URL).then(function(){unlockAfterShare("copy");},fallback);
+    navigator.clipboard.writeText(SHARE_URL).then(function(){unlockAfterShare("copy","copy");},fallback);
   }else fallback();
 }
 /* 社交分享掣：新分頁開分享頁，呢邊同時解鎖下載 PDF */
 Array.prototype.forEach.call(shareOvEl.querySelectorAll("[data-gate-share]"),function(a){
   a.addEventListener("click",function(e){
     if(shareBusy){e.preventDefault();return;}
-    unlockAfterShare("share");
+    unlockAfterShare("share",a.getAttribute("data-share-name")||"social");
   });
 });
 shareCopyBtnEl.addEventListener("click",copyShareLink);
@@ -2362,7 +2382,7 @@ shareCopyBtnEl.addEventListener("click",copyShareLink);
   b.addEventListener("click",function(){
     if(shareBusy) return;
     navigator.share({title:SHARE_TITLE,text:SHARE_TITLE+"\n"+SHARE_TEXT,url:SHARE_URL})
-      .then(function(){unlockAfterShare("share");})
+      .then(function(){unlockAfterShare("share","system");})
       .catch(function(err){
         if(err&&err.name==="AbortError") return; /* 用戶取消，唔解鎖 */
         setShareStatus("系統分享開唔到，請用 WhatsApp／Telegram／Facebook 或者複製連結。");
@@ -2374,7 +2394,7 @@ shareLinkEl.addEventListener("click",function(){
 });
 shareLinkEl.addEventListener("copy",function(){
   /* 手動長按複製成功，都當分享咗 */
-  setTimeout(function(){unlockAfterShare("copy");},0);
+  setTimeout(function(){unlockAfterShare("copy","copy");},0);
 });
 document.getElementById("shareClose").addEventListener("click",closeShareGate);
 shareOvEl.addEventListener("click",function(e){if(e.target===shareOvEl) closeShareGate();});
@@ -2439,6 +2459,7 @@ function pubShareSelectLink(){
       pubShareLinkEl.setSelectionRange(0,pubShareLinkEl.value.length);}catch(e){}
 }
 function pubShareCopied(){
+  gaTrack("share_tool",{source:"public",method:"copy"});
   pubShareCopyTxtEl.textContent="已複製 ✓";
   setPubShareStatus("工具連結已複製，貼畀一位升中家長啦。");
 }
@@ -2456,6 +2477,7 @@ function pubShareCopy(){
 }
 Array.prototype.forEach.call(pubShareOvEl.querySelectorAll("[data-pub-share]"),function(a){
   a.addEventListener("click",function(){
+    gaTrack("share_tool",{source:"public",method:a.getAttribute("data-share-name")||"social"});
     setPubShareStatus("已開啟 "+a.getAttribute("data-share-name")+"，揀一位升中家長傳送啦。");
   });
 });
@@ -2467,7 +2489,7 @@ pubShareCopyEl.addEventListener("click",pubShareCopy);
   if(!navigator.share){b.style.display="none";return;}
   b.addEventListener("click",function(){
     navigator.share({title:SHARE_TITLE,text:SHARE_TITLE+"\n"+SHARE_TEXT,url:SHARE_URL})
-      .then(function(){setPubShareStatus("已分享，揀一位升中家長傳送啦。");})
+      .then(function(){gaTrack("share_tool",{source:"public",method:"system"});setPubShareStatus("已分享，揀一位升中家長傳送啦。");})
       .catch(function(err){
         if(err&&err.name==="AbortError") return;
         setPubShareStatus("系統分享開唔到，請用 WhatsApp／Telegram／Facebook 或者複製連結。");
@@ -2607,12 +2629,22 @@ resetAllEl.addEventListener("click",function(){
   clearTimeout(qTimer);
   store.reset();
   clearSaved();
+  profileTracked=false;
   shownN=PAGE_SIZE;
   expanded={};
   adjOpen=false;
   anaOpen=false;
   qEl.value="";
   renderAll();
+});
+
+document.addEventListener("click",function(e){
+  var a=e.target.closest("a[href]");
+  if(!a) return;
+  var href=a.getAttribute("href")||"";
+  if(href.indexOf("buymeacoffee.com/cobbidea")>=0) gaTrack("click_bmc");
+  else if(href.indexOf("instagram.com/cobbidea")>=0) gaTrack("click_social",{platform:"instagram"});
+  else if(href.indexOf("threads.com/@cobbidea")>=0) gaTrack("click_social",{platform:"threads"});
 });
 
 /* ===== Initial Render ===== */
